@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fretwork: adaptive guitar tutor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+:root{--bg:#13161c;--pn:#1c212b;--ln:#2d3543;--tx:#ebe6da;--mu:#8f98a6;--am:#e8a33d;--tl:#4fd1c5;--ok:#7bd88f;--bad:#f2705f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 Figtree,system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:270px 1fr;grid-template-rows:auto 1fr}
+header{grid-column:1/3;display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+h1{font:800 22px 'Bricolage Grotesque';margin:0 auto 0 0;letter-spacing:-.5px}
+h2,h3{font-family:'Bricolage Grotesque';margin:.4em 0}
+button,.b,select,input,textarea{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:7px 13px;font:inherit;cursor:pointer}
+button:hover,.b:hover{border-color:var(--am)}button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--am);color:#1b1405;border-color:var(--am);font-weight:600}
+:focus-visible{outline:2px solid var(--tl);outline-offset:2px}
+nav{overflow:auto;border-right:1px solid var(--ln);padding:14px}
+nav h3{font-size:14px;color:var(--mu);margin-top:16px}
+.ls{margin:8px 0 2px;font-weight:600}.ls span{float:right;font-size:12px;font-weight:400}
+.ex{display:block;width:100%;text-align:left;margin:3px 0;padding:5px 10px;font-size:14px}.ex.sel{border-color:var(--am);background:#2a2518}
+main{overflow:auto;padding:20px 28px}.mu{color:var(--mu)}
+.tabs button{border-radius:8px 8px 0 0}.tabs .on{border-bottom-color:var(--am);color:var(--am)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{padding:6px 14px;border:1px solid var(--ln);border-radius:8px;font:700 18px 'Bricolage Grotesque'}
+.chip.on{background:var(--am);color:#1b1405;border-color:var(--am)}.chip.ok{border-color:var(--ok)}.chip.no{border-color:var(--bad)}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px 18px;margin:12px 0}
+.meter{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center}
+#hn{font:800 44px 'Bricolage Grotesque';color:var(--tl)}
+.bar{position:relative;height:10px;background:#2a3140;border-radius:5px}.bar i{position:absolute;top:-4px;width:4px;height:18px;background:var(--tl);border-radius:2px;left:50%}
+.bar:after{content:'';position:absolute;left:50%;top:-4px;height:18px;border-left:1px dashed var(--mu)}
+.big{font:800 34px 'Bricolage Grotesque'}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.prog{height:8px;background:#2a3140;border-radius:4px;overflow:hidden}.prog i{display:block;height:100%;background:var(--am)}
+#dr{position:fixed;right:0;top:0;bottom:0;width:380px;max-width:100%;background:var(--pn);border-left:1px solid var(--ln);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s}
+#dr.open{transform:none}#log{flex:1;overflow:auto;padding:12px}
+.m{margin:8px 0;padding:8px 12px;border-radius:10px;background:#252c39}.m.u{background:#33291a}
+dialog{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:12px;max-width:440px}
+dialog input,dialog select{width:100%;margin:4px 0 12px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:8px;display:none}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}header{grid-column:1}nav{max-height:30vh;border-right:0}}
+@media(prefers-reduced-motion:reduce){#dr{transition:none}}
+</style></head><body>
+<header>
+<h1>Fretwork</h1><span id="bk" class="mu"></span>
+<button id="demo">Demo book</button><label class="b">Upload PDF<input type="file" id="pdf" accept=".pdf" hidden></label>
+<button id="mb">Mic / tuner</button><button id="cfg">Settings</button><button id="tt" class="pri">Tutor</button>
+</header>
+<nav id="nav"></nav>
+<main><div class="tabs"><button data-t="p" class="on">Practice</button><button data-t="d">Dashboard</button></div><div id="v"></div></main>
+<aside id="dr"><div style="padding:10px 14px;border-bottom:1px solid var(--ln)"><b>Guitar tutor</b> <span class="mu">(Gemini)</span></div><div id="log"></div>
+<div class="row" style="padding:0 12px 12px"><input id="q" style="flex:1" placeholder="Ask about a chord, riff, or warm-up"><button id="snd" class="pri">Send</button></div></aside>
+<dialog id="dlg"><h3>Settings</h3>
+<label>Gemini API key (stored only in this browser)<input id="key" type="password" autocomplete="off"></label>
+<a style="color:var(--tl)" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key in Google AI Studio</a>
+<label style="display:block;margin-top:12px">Model<select id="mod"><option>gemini-2.5-flash</option><option>gemini-2.5-pro</option><option>gemini-2.5-flash-lite</option></select></label>
+<div class="row"><button id="exp">Export backup</button><label class="b">Import backup<input type="file" id="imp" accept=".json" hidden></label><button id="rst">Reset progress</button></div>
+<div class="row"><button id="ok" class="pri">Save</button><button id="cl">Close</button></div></dialog>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),LS=localStorage,esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const J=(k,d)=>{try{return JSON.parse(LS[k])||d}catch{return d}};
+const S={cur:J('gt_cur',null),pr:J('gt_pr',{ex:{},hist:[],weak:{},streak:0}),book:J('gt_book',null),sel:null,mic:null,run:null,chat:[],drill:null,tab:'p'};
+const save=()=>{try{LS.gt_cur=JSON.stringify(S.cur);LS.gt_pr=JSON.stringify(S.pr);LS.gt_book=JSON.stringify(S.book)}catch(e){toast('Storage full: book text was not saved. Export a backup.')}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4000)};
+
+/* ---------- demo curriculum ---------- */
+const DEMO={title:'Demo: First Steps',modules:[{name:'Module 1: First notes and chords',lessons:[
+{id:'d1',title:'Open strings',exercises:[{id:'d1a',name:'Open strings, low to high',type:'notes',steps:['E2','A2','D3','G3','B3','E4'],bpm:50,target:70,bps:1,focus:'Pluck each string cleanly and let it ring.'}]},
+{id:'d2',title:'High E string: E, F, G',exercises:[{id:'d2a',name:'E F G F E',type:'notes',steps:['E4','F4','G4','F4','E4'],bpm:50,target:70,bps:1,focus:'Fret just behind the metal bar. Fingertip, not pad.'}]},
+{id:'d3',title:'Em and Am',exercises:[{id:'d3a',name:'Em, Am, Em, Am',type:'chord',steps:['Em','Am','Em','Am'],bpm:50,target:70,bps:2,focus:'Down-strum once per chord. Mute stray strings.'}]},
+{id:'d4',title:'G to C change',exercises:[{id:'d4a',name:'G, C, G, C, G, C',type:'chord',steps:['G','C','G','C','G','C'],bpm:50,target:70,bps:2,focus:'Move fingers together. Pivot on the common finger.'}]}]}]};
+
+/* ---------- music helpers ---------- */
+const NP={C:0,D:2,E:4,F:5,G:7,A:9,B:11},NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const n2m=n=>{const m=/^([A-G])([#b]?)(-?\d)$/.exec(n);return 12*(+m[3]+1)+NP[m[1]]+(m[2]=='#'?1:m[2]=='b'?-1:0)};
+const pcOf=n=>{const m=/^([A-G])([#b]?)/.exec(n);return(NP[m[1]]+(m[2]=='#'?1:m[2]=='b'?-1:0)+12)%12};
+function chordPcs(n){const r=pcOf(n),q=n.replace(/^[A-G][#b]?/,''),mi=q[0]==='m'&&!q.startsWith('maj'),iv=[0,mi?3:4,7];if(q.includes('7'))iv.push(q.includes('maj')?11:10);return iv.map(i=>(r+i)%12)}
+function yin(b,sr){const W=1400,mx=Math.min(Math.floor(sr/70),b.length-W-2),mn=Math.floor(sr/1000),d=new Float32Array(mx+2);
+for(let t=1;t<=mx;t++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
+const n=new Float32Array(mx+2);let r=0;for(let t=1;t<=mx;t++){r+=d[t];n[t]=d[t]*t/r}
+for(let t=mn;t<mx;t++)if(n[t]<.15){while(t+1<mx&&n[t+1]<n[t])t++;const a=n[t-1],c=n[t+1],p=t+.5*(a-c)/((a-2*n[t]+c)||1);return{f:sr/p,c:1-n[t]}}
+return{f:0,c:0}}
+function chroma(m){m.fa.getFloatFrequencyData(m.fb);const c=new Float32Array(12),k=m.ctx.sampleRate/8192;
+for(let i=Math.ceil(80/k);i<1500/k;i++)c[(((Math.round(12*Math.log2(i*k/440))+9)%12)+12)%12]+=10**(m.fb[i]/20);
+const s=c.reduce((a,b)=>a+b)||1;return Array.from(c,v=>v/s)}
+
+/* ---------- state helpers ---------- */
+const exs=()=>S.cur?S.cur.modules.flatMap(m=>m.lessons.flatMap(l=>l.exercises.map(e=>({...e,lesson:l.title})))):[];
+const pe=e=>S.pr.ex[e.id]||(S.pr.ex[e.id]={bpm:e.bpm,best:0,n:0,mast:false,path:[]});
+function pickDefault(){const l=exs();S.sel=l.find(e=>!S.pr.ex[e.id]?.mast)||l[0]||null}
+function setCur(c,book){S.cur=c;S.book=book||null;S.pr={ex:{},hist:[],weak:{},streak:0};S.drill=null;pickDefault();save();all()}
+
+/* ---------- audio: mic + analysis ---------- */
+async function mic(){if(S.mic)return;
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ const ctx=new AudioContext();await ctx.resume();const src=ctx.createMediaStreamSource(st),an=ctx.createAnalyser(),fa=ctx.createAnalyser();
+ an.fftSize=4096;an.smoothingTimeConstant=0;fa.fftSize=8192;fa.smoothingTimeConstant=.3;src.connect(an);src.connect(fa);
+ S.mic={ctx,an,fa,buf:new Float32Array(4096),fb:new Float32Array(4096),h:[],last:0,k:0};setInterval(tick,30);$('#mb').textContent='Mic on'}
+ catch(e){toast('Microphone unavailable: allow access in the browser (HTTPS or localhost required).');throw e}}
+function tick(){const m=S.mic,t=m.ctx.currentTime;m.an.getFloatTimeDomainData(m.buf);
+ let e=0;for(let i=m.buf.length-512;i<m.buf.length;i++)e+=m.buf[i]**2;const rms=Math.sqrt(e/512),av=m.h.length?m.h.reduce((a,b)=>a+b)/m.h.length:0;
+ m.h.push(rms);if(m.h.length>6)m.h.shift();
+ if(rms>.015&&rms>av*2&&t-m.last>.15){m.last=t;if(S.run)S.run.on.push(t-.03)}
+ const p=rms>.008?yin(m.buf,m.ctx.sampleRate):{f:0,c:0},midi=p.c>.75&&p.f?69+12*Math.log2(p.f/440):null;
+ const R=S.run;if(R)R.fr.push({t:t-.03,midi,ch:R.type==='chord'?chroma(m):null});
+ if(++m.k%3)return;
+ if(midi!=null){const r=Math.round(midi),cents=Math.round((midi-r)*100);$('#hn')&&($('#hn').textContent=NN[r%12]+(Math.floor(r/12)-1),$('#hc').textContent=(cents>0?'+':'')+cents+' cents',$('#nd').style.left=(50+cents)+'%',$('#cl').style.width=Math.round(p.c*100)+'%');m.heard=r}else m.heard=null;
+ fretboard();
+ if(R){const b=(t-R.t0)/(60/R.bpm),i=b<0?-1:Math.floor((b-4)/R.bps);$('#cnt')&&($('#cnt').textContent=b<4?'Count-in '+(Math.max(0,Math.floor(b))+1):'');
+  document.querySelectorAll('.chip').forEach((c,j)=>c.classList.toggle('on',j===i))}}
+function click(ctx,t,acc){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=acc?1500:1000;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.06)}
+
+/* ---------- running + scoring ---------- */
+async function play(){if(S.run||!S.sel)return;await mic();const ex=S.sel,E=pe(ex),d=S.drill&&S.drill.exId===ex.id?S.drill:null;
+ const R={ex,bpm:E.bpm,steps:d?d.steps:ex.steps,type:ex.type,bps:ex.bps||1,fr:[],on:[],drill:!!d},c=S.mic.ctx,spb=60/R.bpm;
+ R.t0=c.currentTime+.5;const total=4+R.steps.length*R.bps;for(let k=0;k<total;k++)click(c,R.t0+k*spb,k%4===0);
+ S.run=R;$('#res').innerHTML='';$('#go').disabled=true;setTimeout(()=>finish(R),(R.t0-c.currentTime+total*spb+.3)*1000)}
+function evaluate(R){const spb=60/R.bpm,bs=R.bps*spb,LAT=.05;let ok=0,rh=0;const fails=[],tim=[];
+ R.steps.forEach((s,i)=>{const t0=R.t0+(4+i*R.bps)*spb,fr=R.fr.filter(f=>f.t>=t0+.12*bs&&f.t<t0+.97*bs);let pass=false;
+  if(R.type==='chord'){const cf=fr.filter(f=>f.ch);if(cf.length>2){const a=new Array(12).fill(0);cf.forEach(f=>f.ch.forEach((v,j)=>a[j]+=v/cf.length));
+   const T=chordPcs(s);pass=T.reduce((x,p)=>x+a[p],0)>=.6&&Math.min(...T.slice(0,3).map(p=>a[p]))>=.06}}
+  else{const tm=n2m(s);pass=fr.filter(f=>f.midi!=null&&Math.abs(f.midi-Math.round(f.midi))<.4&&(((Math.round(f.midi)-tm)%12)+12)%12===0).length>=3}
+  pass?ok++:fails.push(i);
+  const o=R.on.map(t=>t-LAT-t0).filter(d=>d>-.5*spb&&d<.55*spb).sort((a,b)=>Math.abs(a)-Math.abs(b))[0];
+  if(o===undefined){tim.push('missed')}else{const ms=Math.abs(o)*1000;rh+=Math.max(0,1-Math.max(0,ms-40)/(.3*spb*1000));tim.push(o<-.08?'early':o>.08?'late':'on beat')}});
+ const n=R.steps.length,pitch=Math.round(ok/n*100),rhythm=Math.round(rh/n*100);return{pitch,rhythm,all:Math.round(.6*pitch+.4*rhythm),fails,tim}}
+function finish(R){S.run=null;$('#go').disabled=false;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));
+ const sc=evaluate(R),ex=R.ex,E=pe(ex),sub=a=>a.map(i=>R.steps[i]);let msg;
+ const trans=sc.fails.map(i=>i>0&&R.steps[i-1]!==R.steps[i]?R.steps[i-1]+' to '+R.steps[i]:R.steps[i]);trans.forEach(k=>S.pr.weak[k]=(S.pr.weak[k]||0)+1);
+ E.n++;E.best=Math.max(E.best,sc.all);E.path.push(R.bpm);S.pr.streak=sc.all>=70?S.pr.streak+1:0;
+ if(sc.all<70){if(!R.drill)E.bpm=Math.max(40,Math.round(R.bpm*.87));const f=sc.fails[0]??0,a=R.steps[Math.max(0,f-1)],b=R.steps[f];
+  S.drill={exId:ex.id,steps:[a,b,a,b,a,b],bpm:E.bpm};msg=`Below 70%. Slowing to ${E.bpm} BPM. Micro-drill assigned: ${a} and ${b}, three times. Run it, then retry the full exercise.`}
+ else if(R.drill&&sc.all>=70){S.drill=null;msg='Drill cleared. Back to the full exercise.'}
+ else if(sc.all<90){E.bpm=Math.min(ex.target,Math.round(R.bpm*1.07)+1);msg=`Solid. Next pass at ${E.bpm} BPM. One more clean pass at 90% or better unlocks the next step.`}
+ else{E.mast=true;E.bpm=Math.min(ex.target,R.bpm+5);S.drill=null;msg='Mastered. Next lesson unlocked when all exercises in this lesson are mastered.';const nx=exs().find(e=>!S.pr.ex[e.id]?.mast);if(nx)S.sel=nx}
+ S.pr.hist.push({t:Date.now(),ex:ex.name,steps:R.steps.join(' '),bpm:R.bpm,pitch:sc.pitch,rhythm:sc.rhythm,all:sc.all,timing:sc.tim.join(','),weak:trans});
+ save();all();
+ const rr=$('#res');if(rr)rr.innerHTML=`<div class="card"><div class="g3"><div><div class="mu">Pitch / chord</div><div class="big">${sc.pitch}%</div></div><div><div class="mu">Rhythm</div><div class="big">${sc.rhythm}%</div></div><div><div class="mu">Mastery</div><div class="big" style="color:${sc.all>=90?'var(--ok)':sc.all<70?'var(--bad)':'var(--am)'}">${sc.all}%</div></div></div>
+ <p>${esc(msg)}</p><p class="mu">Timing per step: ${sc.tim.join(', ')}. Use headphones so the click is not heard by the mic.</p><p id="coach" class="mu">Asking the tutor for a tip...</p></div>`;
+ document.querySelectorAll('#v .chip').forEach((c,i)=>c.classList.add(sc.fails.includes(i)?'no':'ok'));
+ coach(`Exercise "${ex.name}" (${R.steps.join(' ')}) at ${R.bpm} BPM: pitch ${sc.pitch}%, rhythm ${sc.rhythm}%, overall ${sc.all}%. Missed: ${trans.join(', ')||'none'}. Timing: ${sc.tim.join(', ')}. Give a brief, encouraging 2-3 sentence coaching tip.`)}
+async function coach(p){let t;try{t=await gem(sys(p),[{role:'user',parts:[{text:p}]}])}catch(e){t=LS.gt_key?'Tutor unavailable: '+e.message:'Add a Gemini key in Settings for AI coaching tips.'}
+ const el=$('#coach');if(el)el.textContent=t;if(LS.gt_key&&!/unavailable/.test(t)){S.chat.push({r:'model',t});chatR()}}
+
+/* ---------- Gemini ---------- */
+async function gem(system,contents,json){const k=LS.gt_key;if(!k)throw Error('Add your Gemini API key in Settings.');
+ const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${LS.gt_model||'gemini-2.5-flash'}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},
+ body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:json?{responseMimeType:'application/json',temperature:.2}:{temperature:.7}})});
+ const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text).join('')}
+function relevant(q){const ex=S.sel,w=(q+' '+(ex?ex.name+' '+ex.lesson:'')).toLowerCase().match(/[a-z0-9#]{3,}/g)||[],pg=S.book.pages;
+ const sc=pg.map((t,i)=>{const l=t.toLowerCase();return[w.reduce((a,x)=>a+(l.includes(x)?1:0),0),i]}).sort((a,b)=>b[0]-a[0]).slice(0,8).sort((a,b)=>a[1]-b[1]);
+ return sc.map(([,i])=>`[p ${i+1}] ${pg[i].slice(0,2500)}`).join('\n')}
+function sys(q){const ex=S.sel;let s='You are an expert guitar instructor and music theorist. Be concise, warm and practical: finger placement, picking, muting, theory, practice habits. Ground answers in the learner\'s book when relevant and cite pages like (p. 14).\n';
+ if(S.cur)s+='CURRICULUM: '+JSON.stringify(S.cur).slice(0,6000)+'\n';
+ if(ex)s+=`CURRENT EXERCISE: ${ex.name}, targets ${ex.steps.join(' ')}, target ${ex.target} BPM, current ${pe(ex).bpm} BPM.\n`;
+ s+='RECENT ATTEMPTS: '+JSON.stringify(S.pr.hist.slice(-5))+'\nWEAK SPOTS (count): '+JSON.stringify(S.pr.weak)+'\n';
+ if(S.book)s+='BOOK EXCERPTS:\n'+relevant(q);return s}
+async function ask(){const q=$('#q').value.trim();if(!q)return;$('#q').value='';S.chat.push({r:'user',t:q});chatR();
+ try{const t=await gem(sys(q),S.chat.slice(-12).map(m=>({role:m.r,parts:[{text:m.t}]})));S.chat.push({r:'model',t})}catch(e){S.chat.push({r:'model',t:'Error: '+e.message})}chatR()}
+const md=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+function chatR(){$('#log').innerHTML=S.chat.map(m=>`<div class="m ${m.r=='user'?'u':''}">${md(m.t)}</div>`).join('')||'<p class="mu">Ask anything: "How do I finger the chord on page 14?" or "Give me a 5-minute warm-up for my weak spots."</p>';$('#log').scrollTop=1e9}
+
+/* ---------- PDF to curriculum ---------- */
+async function readPdf(f){const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,pages=[];
+ for(let i=1;i<=pdf.numPages;i++){toast(`Reading page ${i}/${pdf.numPages}`);const tc=await(await pdf.getPage(i)).getTextContent();pages.push(tc.items.map(x=>x.str).join(' '))}return pages}
+async function ingest(f){try{if(!LS.gt_key){$('#dlg').showModal();return toast('Add a Gemini key first; it structures the book.')}
+ const pages=await readPdf(f);if(pages.join('').trim().length<200)return toast('No text found. Scanned PDFs need OCR first.');
+ const chunks=[];let cur='';pages.forEach((t,i)=>{const s=`[p ${i+1}] ${t}\n`;if((cur+s).length>90000){chunks.push(cur);cur=''}cur+=s});chunks.push(cur);
+ const mods=[];for(let i=0;i<chunks.length;i++){toast(`Gemini is analysing part ${i+1}/${chunks.length}...`);
+  const t=await gem('You convert guitar method books into structured curricula. Return JSON only.',[{role:'user',parts:[{text:`Text has [p N] page markers. Return {"modules":[{"name":str,"lessons":[{"title":str,"page":int,"exercises":[{"name":str,"type":"notes"|"chord","steps":[...],"bpm":int,"target":int,"bps":int,"focus":str,"mastery":str}]}]}]}.
+Rules: keep the book's order. Each exercise is a playable sequence: type "notes" with note names incl. octave in standard tuning (e.g. "G3", convert tab to notes), or type "chord" with chord names (e.g. "Am", "G7"). bps = beats per step (1 for notes, 2 for chords). bpm = start tempo, target = book's tempo (if none: 50 and 70). Skip prose-only sections.\n\n`+chunks[i]}]}],true);
+  mods.push(...(JSON.parse(t.replace(/```json|```/g,'')).modules||[]))}
+ const c={title:f.name.replace(/\.pdf$/i,''),modules:mods.map((m,a)=>({name:m.name,lessons:(m.lessons||[]).map((l,b)=>({id:`m${a}l${b}`,title:l.title,page:l.page,exercises:(l.exercises||[]).filter(e=>e.steps?.length).map((e,k)=>({...e,id:`m${a}l${b}e${k}`,bpm:e.bpm||50,target:e.target||70,bps:e.bps||(e.type=='chord'?2:1)}))})).filter(l=>l.exercises.length)})).filter(m=>m.lessons.length)};
+ if(!c.modules.length)throw Error('No playable exercises found.');setCur(c,{name:f.name,pages});toast('Curriculum ready.')}catch(e){toast('Import failed: '+e.message)}}
+
+/* ---------- rendering ---------- */
+function nav(){const n=$('#nav');if(!S.cur){n.innerHTML='<p class="mu">Load the demo book, or upload a PDF method book to build your curriculum.</p>';return}
+ let ok=true,h=`<b>${esc(S.cur.title)}</b>`;S.cur.modules.forEach(m=>{h+=`<h3>${esc(m.name)}</h3>`;m.lessons.forEach(l=>{const lk=!ok,d=l.exercises.every(e=>S.pr.ex[e.id]?.mast);if(!d)ok=false;
+ h+=`<div class="ls">${esc(l.title)}<span class="mu">${lk?'locked':d?'mastered':''}</span></div>`;l.exercises.forEach(e=>h+=`<button class="ex ${S.sel?.id==e.id?'sel':''}" ${lk?'disabled':''} data-id="${e.id}">${esc(e.name)}</button>`)})});n.innerHTML=h}
+function practice(){const ex=S.sel;if(!ex)return'<p class="mu">Nothing loaded yet.</p>';const E=pe(ex),d=S.drill&&S.drill.exId===ex.id?S.drill:null,steps=d?d.steps:ex.steps;
+ return`<h2>${esc(ex.name)}</h2><p class="mu">${esc(ex.lesson)}. ${esc(ex.focus||'')} ${ex.mastery?'Goal: '+esc(ex.mastery):''}</p>
+ ${d?'<p style="color:var(--am)">Micro-drill active: repeat this short pattern slowly, then retry the full exercise.</p>':''}
+ <div class="chips">${steps.map(s=>`<div class="chip">${esc(s)}</div>`).join('')}</div>
+ <div class="row">BPM <button id="bm">-5</button><b id="bp">${E.bpm}</b><button id="bpl">+5</button><span class="mu">target ${ex.target}</span><button class="pri" id="go">Play exercise</button><span id="cnt"></span></div>
+ <svg id="fb" viewBox="0 0 600 150" width="100%" role="img" aria-label="Fretboard"></svg>
+ <div class="card meter"><div><div id="hn">--</div><div id="hc" class="mu"></div></div><div><div class="bar"><i id="nd"></i></div><div class="mu" style="margin:10px 0 4px">Confidence</div><div class="prog"><i id="cl" style="width:0"></i></div></div></div>
+ <div id="res"></div>`}
+function fretboard(){const s=$('#fb');if(!s||!S.sel)return;const R=S.run,ex=S.sel,i=R?Math.floor(((S.mic.ctx.currentTime-R.t0)/(60/R.bpm)-4)/R.bps):0,st=(R?R.steps:(S.drill?.exId===ex.id?S.drill.steps:ex.steps))[Math.max(0,i)]||ex.steps[0];
+ const open=[64,59,55,50,45,40],X=f=>40+f*(540/12);let h='';for(let k=0;k<6;k++)h+=`<line x1="40" x2="580" y1="${20+k*22}" y2="${20+k*22}" stroke="#667" stroke-width="${1+k*.3}"/>`;
+ for(let f=0;f<=12;f++)h+=`<line x1="${X(f)}" x2="${X(f)}" y1="20" y2="130" stroke="${f?'#334':'#aab'}" stroke-width="${f?1:3}"/>`;
+ open.forEach((o,k)=>{for(let f=0;f<=(ex.type==='chord'?3:12);f++){const m=o+f,hit=ex.type==='chord'?chordPcs(st).includes(m%12):m===n2m(st);if(hit)h+=`<circle cx="${f?X(f)-22:28}" cy="${20+k*22}" r="7" fill="var(--am)"/>`;
+  if(S.mic?.heard===m)h+=`<circle cx="${f?X(f)-22:28}" cy="${20+k*22}" r="10" fill="none" stroke="var(--tl)" stroke-width="3"/>`}});s.innerHTML=h}
+function dash(){const l=exs(),m=l.filter(e=>S.pr.ex[e.id]?.mast).length,w=Object.entries(S.pr.weak).sort((a,b)=>b[1]-a[1]).slice(0,6);
+ return`<h2>Dashboard</h2><div class="g3"><div class="card"><div class="mu">Streak (passes at 70%+)</div><div class="big">${S.pr.streak}</div></div><div class="card"><div class="mu">Book completion</div><div class="big">${l.length?Math.round(m/l.length*100):0}%</div></div><div class="card"><div class="mu">Attempts</div><div class="big">${S.pr.hist.length}</div></div></div>
+ <div class="card"><b>BPM progression</b>${l.map(e=>{const E=S.pr.ex[e.id],p=E?Math.min(100,Math.round(E.bpm/e.target*100)):0;return`<div style="margin:10px 0"><div>${esc(e.name)} <span class="mu">${E?E.path.join(' to ')||'-':'-'} / ${e.target} BPM, best ${E?E.best:0}%</span></div><div class="prog"><i style="width:${p}%"></i></div></div>`}).join('')||'<p class="mu">No exercises yet.</p>'}</div>
+ <div class="card"><b>Weak chords and transitions</b>${w.map(([k,v])=>`<div>${esc(k)} <span class="mu">missed ${v}x</span></div>`).join('')||'<p class="mu">Nothing recorded yet.</p>'}</div>
+ <button id="wu">Ask tutor for a 5-minute warm-up</button>`}
+function view(){$('#v').innerHTML=S.tab==='p'?practice():dash();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tab));fretboard()}
+function all(){$('#bk').textContent=S.book?.name||(S.cur?'Demo book':'');nav();view()}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.dataset.id){S.sel=exs().find(x=>x.id===t.dataset.id);S.tab='p';all()}
+ else if(t.dataset.t){S.tab=t.dataset.t;view()}
+ else if(t.id==='go')play();
+ else if(t.id==='bm'||t.id==='bpl'){const E=pe(S.sel);E.bpm=Math.max(30,Math.min(S.sel.target+30,E.bpm+(t.id==='bm'?-5:5)));save();$('#bp').textContent=E.bpm}
+ else if(t.id==='wu'){$('#dr').classList.add('open');$('#q').value='Give me a 5-minute warm-up based on my weak spots.';ask()}});
+$('#demo').onclick=()=>setCur(DEMO,null);
+$('#pdf').onchange=e=>e.target.files[0]&&ingest(e.target.files[0]);
+$('#mb').onclick=()=>mic().catch(()=>{});
+$('#tt').onclick=()=>$('#dr').classList.toggle('open');$('#snd').onclick=ask;$('#q').onkeydown=e=>e.key==='Enter'&&ask();
+$('#cfg').onclick=()=>{$('#key').value=LS.gt_key||'';$('#mod').value=LS.gt_model||'gemini-2.5-flash';$('#dlg').showModal()};
+$('#cl').onclick=()=>$('#dlg').close();
+$('#ok').onclick=()=>{LS.gt_key=$('#key').value.trim();LS.gt_model=$('#mod').value;$('#dlg').close();toast('Settings saved.')};
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cur:S.cur,pr:S.pr,book:S.book})],{type:'application/json'}));a.download='fretwork-backup.json';a.click()};
+$('#imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());S.cur=d.cur;S.pr=d.pr;S.book=d.book;pickDefault();save();all();toast('Backup restored.')}catch{toast('Invalid backup file.')}};
+$('#rst').onclick=()=>{if(confirm('Reset all progress? The curriculum is kept.')){S.pr={ex:{},hist:[],weak:{},streak:0};S.drill=null;pickDefault();save();all()}};
+if(!S.cur)setCur(DEMO,null);else{pickDefault();all()}chatR();
+</script></body></html>
